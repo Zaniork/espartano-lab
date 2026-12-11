@@ -4,6 +4,7 @@ import android.graphics.SurfaceTexture;
 import android.opengl.GLES11Ext;
 import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.Surface;
 
@@ -14,6 +15,7 @@ import java.nio.FloatBuffer;
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
+/** Desenha a imagem capturada da tela aplicando um efeito (P&B, feio...) na GPU. */
 public class FilterRenderer implements GLSurfaceView.Renderer, SurfaceTexture.OnFrameAvailableListener {
 
     public interface Listener {
@@ -73,6 +75,9 @@ public class FilterRenderer implements GLSurfaceView.Renderer, SurfaceTexture.On
     final float[] mat = new float[16];
 
     public volatile int mode = 0;
+    public volatile int minMs = 0;
+    long lastMs = 0;
+    volatile boolean pending = false;
     volatile int bufW = 1080;
     volatile int bufH = 2400;
     volatile SurfaceTexture st;
@@ -179,8 +184,26 @@ public class FilterRenderer implements GLSurfaceView.Renderer, SurfaceTexture.On
 
     @Override
     public void onFrameAvailable(SurfaceTexture surfaceTexture) {
-        view.requestRender();
+        if (minMs <= 0) {
+            view.requestRender();
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        long wait = minMs - (now - lastMs);
+        if (wait <= 0) {
+            lastMs = now;
+            view.requestRender();
+        } else if (!pending) {
+            pending = true;
+            view.postDelayed(() -> {
+                pending = false;
+                lastMs = SystemClock.uptimeMillis();
+                view.requestRender();
+            }, wait);
+        }
     }
+
+    // ---------- shaders ----------
 
     static int program(String vs, String fs) {
         int v = compile(GLES20.GL_VERTEX_SHADER, vs);
