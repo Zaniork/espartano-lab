@@ -1,7 +1,6 @@
 package com.espartano.lab;
 
 import android.app.Activity;
-import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -37,9 +36,8 @@ public class MainActivity extends Activity {
     static final int REQ = 77;
 
     final List<String[]> apps = new ArrayList<>();
-    Button bOverlay, bDnd, bWrite;
+    Button bOverlay;
     RadioGroup modos;
-    CheckBox cbDnd, cbBright, cbClean;
     Spinner game;
     SharedPreferences cfg;
 
@@ -68,22 +66,14 @@ public class MainActivity extends Activity {
                 + "da tela. O toque passa direto para o jogo.", 14, false));
         boolean novo = Build.VERSION.SDK_INT >= 34;
         root.addView(text("Seu Android: " + Build.VERSION.RELEASE
-                + (novo ? " (compativel)" : " (precisa do Android 14 ou mais novo; aqui a camada "
-                + "vai se capturar a si mesma e funciona mal)"), 13, false));
+                + (novo ? " (compatível)" : " (Android 14 ou mais novo é o ideal; neste a camada "
+                + "captura a si mesma e pode deixar rastro, então o app roda mais leve)"), 13, false));
 
-        root.addView(text("Permissoes", 16, true));
+        root.addView(text("Permissões", 16, true));
         bOverlay = button("");
         bOverlay.setOnClickListener(v -> startActivity(new Intent(
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
         root.addView(bOverlay);
-        bDnd = button("");
-        bDnd.setOnClickListener(v -> startActivity(new Intent(
-                Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)));
-        root.addView(bDnd);
-        bWrite = button("");
-        bWrite.setOnClickListener(v -> startActivity(new Intent(
-                Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + getPackageName()))));
-        root.addView(bWrite);
 
         root.addView(text("Tipo de render", 16, true));
         modos = new RadioGroup(this);
@@ -108,20 +98,12 @@ public class MainActivity extends Activity {
         game.setAdapter(ad);
         root.addView(game);
 
-        root.addView(text("Extras (opcionais)", 16, true));
-        cbDnd = check("Nao Perturbe durante o jogo", cfg.getBoolean("dnd", true));
-        cbBright = check("Brilho em 35%", cfg.getBoolean("bright", false));
-        cbClean = check("Fechar apps em segundo plano a cada 30s", cfg.getBoolean("clean", true));
-        root.addView(cbDnd);
-        root.addView(cbBright);
-        root.addView(cbClean);
-
         root.addView(text("Como usar", 16, true));
         root.addView(text("1) Abra o jogo e volte para este app pelos recentes.\n"
                 + "2) Toque em INICIAR.\n"
-                + "3) Na janela do Android escolha \"Compartilhar um app\" (nao a tela inteira) "
-                + "e selecione o JOGO.\n"
-                + "4) A camada aparece. A bolinha troca o render e liga/desliga a camada.", 13, false));
+                + "3) Na janela do Android escolha \"Compartilhar um app\" (se não tiver essa opção, "
+                + "toque em Iniciar agora) e selecione o JOGO.\n"
+                + "4) A camada aparece. A bolinha ⚡ troca o render e liga/desliga a camada.", 13, false));
 
         Button go = button("INICIAR RENDER LAB");
         go.setOnClickListener(v -> iniciar());
@@ -140,18 +122,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        NotificationManager nm = getSystemService(NotificationManager.class);
-        bOverlay.setText("1) Camada sobre o jogo (obrigatorio): "
+        bOverlay.setText("1) Camada sobre o jogo (obrigatório): "
                 + (Settings.canDrawOverlays(this) ? "OK" : "TOQUE PARA LIBERAR"));
-        bDnd.setText("2) Nao Perturbe (opcional): "
-                + (nm.isNotificationPolicyAccessGranted() ? "OK" : "TOQUE PARA LIBERAR"));
-        bWrite.setText("3) Controlar brilho (opcional): "
-                + (Settings.System.canWrite(this) ? "OK" : "TOQUE PARA LIBERAR"));
     }
 
     void iniciar() {
         if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "Libere a permissao 1 primeiro", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Libere a permissão 1 primeiro", Toast.LENGTH_LONG).show();
             return;
         }
         int gi = game.getSelectedItemPosition();
@@ -159,9 +136,6 @@ public class MainActivity extends Activity {
         cfg.edit()
                 .putString("game", gp)
                 .putInt("modo", modos.getCheckedRadioButtonId() - 2000)
-                .putBoolean("dnd", cbDnd.isChecked())
-                .putBoolean("bright", cbBright.isChecked())
-                .putBoolean("clean", cbClean.isChecked())
                 .apply();
 
         MediaProjectionManager mpm =
@@ -190,6 +164,8 @@ public class MainActivity extends Activity {
             }, 700);
         }
     }
+
+    // ---------- utilidades (também usadas pelo serviço) ----------
 
     static List<String[]> listApps(Context c) {
         PackageManager pm = c.getPackageManager();
