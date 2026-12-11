@@ -1,6 +1,7 @@
 package com.espartano.lab;
 
 import android.app.Activity;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -71,8 +72,7 @@ public class MainActivity extends Activity {
 
         root.addView(text("Permissões", 16, true));
         bOverlay = button("");
-        bOverlay.setOnClickListener(v -> startActivity(new Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
+        bOverlay.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         root.addView(bOverlay);
 
         root.addView(text("Tipo de render", 16, true));
@@ -99,11 +99,12 @@ public class MainActivity extends Activity {
         root.addView(game);
 
         root.addView(text("Como usar", 16, true));
-        root.addView(text("1) Abra o jogo e volte para este app pelos recentes.\n"
-                + "2) Toque em INICIAR.\n"
-                + "3) Na janela do Android escolha \"Compartilhar um app\" (se não tiver essa opção, "
-                + "toque em Iniciar agora) e selecione o JOGO.\n"
-                + "4) A camada aparece. A bolinha ⚡ troca o render e liga/desliga a camada.", 13, false));
+        root.addView(text("1) Toque no item 1 e ative \"Espartano Render Lab\" em Acessibilidade "
+                + "(se estiver bloqueado: Info do app > ⋮ > Permitir configurações restritas).\n"
+                + "2) Abra o jogo e volte para este app pelos recentes.\n"
+                + "3) Toque em INICIAR e, na janela do Android, escolha \"Compartilhar um app\" "
+                + "(se não tiver essa opção, toque em Iniciar agora) e selecione o JOGO.\n"
+                + "4) A bolinha ⚡ troca o render e liga/desliga a camada. Os toques passam direto para o jogo.", 13, false));
 
         Button go = button("INICIAR RENDER LAB");
         go.setOnClickListener(v -> iniciar());
@@ -122,13 +123,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        bOverlay.setText("1) Camada sobre o jogo (obrigatório): "
-                + (Settings.canDrawOverlays(this) ? "OK" : "TOQUE PARA LIBERAR"));
+        bOverlay.setText("1) Ativar \"Espartano Render Lab\" em Acessibilidade (obrigatório): "
+                + (LabAccessibilityService.instance != null ? "OK" : "TOQUE PARA ABRIR"));
     }
 
     void iniciar() {
-        if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "Libere a permissão 1 primeiro", Toast.LENGTH_LONG).show();
+        if (LabAccessibilityService.instance == null) {
+            Toast.makeText(this, "Ative o Render Lab em Acessibilidade primeiro (item 1)", Toast.LENGTH_LONG).show();
             return;
         }
         int gi = game.getSelectedItemPosition();
