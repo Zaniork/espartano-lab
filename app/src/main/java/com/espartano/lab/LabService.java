@@ -11,12 +11,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
-import android.graphics.Color;
 import android.graphics.PixelFormat;
-import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.Icon;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
+import android.hardware.input.InputManager;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
 import android.opengl.GLSurfaceView;
@@ -26,15 +25,12 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
+import android.util.Log;
 import android.view.Display;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.View;
 import android.view.WindowManager;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 import android.widget.Toast;
 
 public class LabService extends Service {
@@ -43,8 +39,8 @@ public class LabService extends Service {
     static final String STOP = "STOP";
     static final String[] MODOS = {
             "Preto e branco", "Feio", "Feio extremo", "P&B feio (1 bit)"};
-    static final float[] CAMADA_ALPHA = {0.79f, 1.0f, 0.0f};
-    static final String[] CAMADA_NOME = {"ligada (79%)", "opaca (100%)", "desligada"};
+    static final float[] CAMADA_ALPHA = {0.79f, 0.5f, 0.0f};
+    static final String[] CAMADA_NOME = {"normal", "leve (50%)", "desligada"};
 
     WindowManager wm;
     NotificationManager nm;
@@ -60,12 +56,11 @@ public class LabService extends Service {
     FilterRenderer renderer;
     WindowManager.LayoutParams glLp;
 
-    LinearLayout box, panel;
-    WindowManager.LayoutParams boxLp;
-    Button bModo, bCamada;
+    Panel painel;
 
     int modo = 0;
     int camada = 0;
+    float alphaMax = 0.79f;
     String gamePkg = "";
     boolean started = false;
 
@@ -89,6 +84,15 @@ public class LabService extends Service {
         nm = getSystemService(NotificationManager.class);
         cfg = getSharedPreferences("cfg", MODE_PRIVATE);
         orig = getSharedPreferences("orig", MODE_PRIVATE);
+        if (Build.VERSION.SDK_INT >= 31) {
+            try {
+                InputManager im = getSystemService(InputManager.class);
+                float lim = im.getMaximumObscuringOpacityForTouch();
+                if (lim > 0f) alphaMax = Math.min(0.79f, lim);
+            } catch (Exception ignored) {
+            }
+        }
+        Log.i("Espartano", "alpha maximo para toque: " + alphaMax);
     }
 
     @Override
@@ -156,7 +160,10 @@ public class LabService extends Service {
     @Override
     public void onDestroy() {
         h.removeCallbacksAndMessages(null);
-        rm(box);
+        if (painel != null) {
+            painel.fechar();
+            painel = null;
+        }
         rm(glView);
         if (projection != null) {
             try {
@@ -204,17 +211,24 @@ public class LabService extends Service {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                         | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT);
         glLp.gravity = Gravity.TOP | Gravity.START;
-        glLp.alpha = CAMADA_ALPHA[camada];
+        glLp.alpha = alphaCamada(camada);
         if (Build.VERSION.SDK_INT >= 28) {
             glLp.layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
         wm.addView(glView, glLp);
+    }
+
+    float alphaCamada(int i) {
+        float a = CAMADA_ALPHA[i];
+        if (a <= 0f) return 0f;
+        return Math.min(a, alphaMax);
     }
 
     void surfacePronta(Surface s) {
@@ -327,97 +341,46 @@ public class LabService extends Service {
     }
 
     void montarBolinha() {
-        box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-
-        TextView bubble = new TextView(this);
-        bubble.setText("⚡");
-        bubble.setTextSize(22);
-        bubble.setTextColor(Color.WHITE);
-        bubble.setGravity(Gravity.CENTER);
-        GradientDrawable gd = new GradientDrawable();
-        gd.setShape(GradientDrawable.OVAL);
-        gd.setColor(Color.argb(200, 30, 136, 229));
-        bubble.setBackground(gd);
-        box.addView(bubble, new LinearLayout.LayoutParams(dp(48), dp(48)));
-
-        panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackgroundColor(Color.argb(225, 16, 20, 24));
-        panel.setPadding(dp(8), dp(8), dp(8), dp(8));
-        panel.setVisibility(View.GONE);
-
-        bModo = pbtn("Render: " + MODOS[modo], v -> {
-            modo = (modo + 1) % MODOS.length;
-            renderer.mode = modo;
-            glView.requestRender();
-            cfg.edit().putInt("modo", modo).apply();
-            bModo.setText("Render: " + MODOS[modo]);
-        });
-        bCamada = pbtn("Camada: " + CAMADA_NOME[camada], v -> {
-            camada = (camada + 1) % CAMADA_ALPHA.length;
-            glLp.alpha = CAMADA_ALPHA[camada];
-            try {
-                wm.updateViewLayout(glView, glLp);
-            } catch (Exception ignored) {
+        painel = new Panel(this, wm, new Panel.Callback() {
+            @Override
+            public String modoTexto() {
+                return MODOS[modo];
             }
-            bCamada.setText("Camada: " + CAMADA_NOME[camada]);
-        });
-        panel.addView(bModo);
-        panel.addView(bCamada);
-        panel.addView(pbtn("Limpar RAM agora", v -> limpar(true)));
-        panel.addView(pbtn("Fechar Render Lab", v -> stopSelf()));
-        box.addView(panel);
-
-        boxLp = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT);
-        boxLp.gravity = Gravity.TOP | Gravity.START;
-        boxLp.x = dp(8);
-        boxLp.y = dp(120);
-
-        bubble.setOnTouchListener(new View.OnTouchListener() {
-            int sx, sy;
-            float tx, ty;
-            boolean moved;
 
             @Override
-            public boolean onTouch(View v, MotionEvent e) {
-                switch (e.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
-                        sx = boxLp.x;
-                        sy = boxLp.y;
-                        tx = e.getRawX();
-                        ty = e.getRawY();
-                        moved = false;
-                        return true;
-                    case MotionEvent.ACTION_MOVE:
-                        int dx = (int) (e.getRawX() - tx);
-                        int dy = (int) (e.getRawY() - ty);
-                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) moved = true;
-                        if (moved) {
-                            boxLp.x = sx + dx;
-                            boxLp.y = sy + dy;
-                            wm.updateViewLayout(box, boxLp);
-                        }
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                        if (!moved) {
-                            panel.setVisibility(panel.getVisibility() == View.GONE ? View.VISIBLE : View.GONE);
-                            wm.updateViewLayout(box, boxLp);
-                        }
-                        return true;
-                    default:
-                        return false;
+            public void trocarModo() {
+                modo = (modo + 1) % MODOS.length;
+                renderer.mode = modo;
+                glView.requestRender();
+                cfg.edit().putInt("modo", modo).apply();
+            }
+
+            @Override
+            public String camadaTexto() {
+                return CAMADA_NOME[camada];
+            }
+
+            @Override
+            public void trocarCamada() {
+                camada = (camada + 1) % CAMADA_ALPHA.length;
+                glLp.alpha = alphaCamada(camada);
+                try {
+                    wm.updateViewLayout(glView, glLp);
+                } catch (Exception ignored) {
                 }
             }
-        });
 
-        wm.addView(box, boxLp);
+            @Override
+            public void limparAgora() {
+                limpar(true);
+            }
+
+            @Override
+            public void fecharTudo() {
+                stopSelf();
+            }
+        });
+        painel.mostrar();
     }
 
     void rm(View v) {
@@ -426,17 +389,5 @@ public class LabService extends Service {
             wm.removeView(v);
         } catch (Exception ignored) {
         }
-    }
-
-    Button pbtn(String s, View.OnClickListener l) {
-        Button b = new Button(this);
-        b.setText(s);
-        b.setTextSize(12);
-        b.setOnClickListener(l);
-        return b;
-    }
-
-    int dp(int v) {
-        return (int) (v * getResources().getDisplayMetrics().density);
     }
 }
