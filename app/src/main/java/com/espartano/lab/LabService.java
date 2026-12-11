@@ -1,10 +1,12 @@
 package com.espartano.lab;
 
+import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -98,14 +100,15 @@ public class LabService extends Service {
 
         Intent data = in == null ? null : in.getParcelableExtra("data");
         int code = in == null ? 0 : in.getIntExtra("code", 0);
-        if (data == null || !Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "Sem permissão de captura ou de sobreposição", Toast.LENGTH_LONG).show();
+        if (data == null || LabAccessibilityService.instance == null) {
+            Toast.makeText(this, "Sem permissão de captura ou acessibilidade desligada", Toast.LENGTH_LONG).show();
             stopSelf();
             return START_NOT_STICKY;
         }
 
         modo = cfg.getInt("modo", 0);
         gamePkg = cfg.getString("game", "");
+        wm = (WindowManager) LabAccessibilityService.instance.getSystemService(Context.WINDOW_SERVICE);
 
         DisplayMetrics dm = new DisplayMetrics();
         Display d = ((DisplayManager) getSystemService(Context.DISPLAY_SERVICE))
@@ -197,7 +200,7 @@ public class LabService extends Service {
         glLp = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
@@ -309,7 +312,7 @@ public class LabService extends Service {
         panelLp = new WindowManager.LayoutParams(
                 dp(230),
                 WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
@@ -318,7 +321,7 @@ public class LabService extends Service {
         boxLp = new WindowManager.LayoutParams(
                 dp(48),
                 dp(48),
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
